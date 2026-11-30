@@ -317,6 +317,7 @@
     shadow.getElementById('close').click();
     Element.prototype.attachShadow = attach;
   });
+  await runSlackMenuTests({ test, equal, ok, sandbox });
   window.__testResult = report;
   out.textContent = JSON.stringify(report, null, 2);
 })();

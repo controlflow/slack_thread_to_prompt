@@ -3,9 +3,9 @@
   if (globalThis.__slackThreadCopyInstalled) return;
   globalThis.__slackThreadCopyInstalled = true;
   let current = null;
-  function createPanel() {
+  function createPanel(id = "slack-thread-copy-extension", title = "Slack Thread to Prompt") {
     const host = document.createElement("div");
-    host.id = "slack-thread-copy-extension";
+    host.id = id;
     host.style.cssText = "all:initial;position:fixed;right:20px;bottom:20px;z-index:2147483647;";
     const shadow = host.attachShadow({ mode: "closed" });
     shadow.innerHTML = `
@@ -31,6 +31,7 @@
         <footer><button id="cancel" class="secondary">Stop</button><button id="copy" hidden>Copy again</button></footer>
       </section>`;
     document.documentElement.append(host);
+    shadow.querySelector("h2").textContent = title;
     return { host, get: (id) => shadow.getElementById(id) };
   }
   async function start(options, panel) {
@@ -89,13 +90,54 @@
       job.running = false;
     }
   }
+  function begin(options = {}, panel = SlackThread.findPanel(document, location.href)) {
+    if (current?.running) throw new Error("Collection is already running. Wait for it to finish or stop it in the page panel.");
+    current?.ui.host.remove();
+    void start(options, panel);
+  }
+  function notice(text) {
+    document.getElementById("slack-prompt-notice")?.remove();
+    const host = document.createElement("div");
+    host.id = "slack-prompt-notice";
+    host.style.cssText = "position:fixed;right:24px;bottom:24px;z-index:2147483647";
+    const shadow = host.attachShadow({ mode: "closed" });
+    const message = document.createElement("div");
+    message.setAttribute("role", "status");
+    message.style.cssText = "padding:12px 18px;border-radius:10px;background:#542469;color:white;font:14px system-ui;box-shadow:0 4px 24px #0003;max-width:400px";
+    message.textContent = text;
+    shadow.append(message);
+    document.documentElement.append(host);
+    setTimeout(() => host.remove(), 5000);
+  }
+  async function copyRaw(message) {
+    if (!message?.text) throw new Error("No readable message text found. Reopen the message menu and try again.");
+    let copied = false;
+    try { await navigator.clipboard.writeText(message.text); copied = true; } catch { /* Show a manual copy fallback. */ }
+    if (copied && !message.truncated) { notice("Raw message copied."); return; }
+    document.getElementById("slack-raw-message-copy-extension")?.remove();
+    const ui = createPanel("slack-raw-message-copy-extension", "Copy Raw Message");
+    ui.get("cancel").hidden = true;
+    ui.get("detail").hidden = true;
+    ui.get("preview").hidden = false;
+    ui.get("preview").value = message.text;
+    ui.get("status").textContent = copied ? "Raw message copied." : "Clipboard access was blocked. Click Copy to try again.";
+    if (message.truncated) {
+      ui.get("warnings").hidden = false;
+      ui.get("warnings").textContent = "This message is collapsed. Expand See more and copy it again to verify that the full text is included.";
+    }
+    ui.get("copy").hidden = false;
+    ui.get("copy").textContent = "Copy";
+    ui.get("copy").onclick = async () => {
+      try { await navigator.clipboard.writeText(message.text); ui.get("status").textContent = "Raw message copied."; }
+      catch { ui.get("preview").focus(); ui.get("preview").select(); ui.get("status").textContent = "Text selected: press Ctrl+C (⌘C on Mac)."; }
+    };
+    ui.get("close").onclick = () => ui.host.remove();
+  }
+  globalThis.SlackThreadCopy = { begin, copyRaw, notice };
   chrome.runtime.onMessage.addListener((message, sender, respond) => {
     if (message.type !== "slack-thread-copy:start" || sender.id !== chrome.runtime.id) return;
-    if (current?.running) { respond({ ok: false, error: "Collection is already running. Wait for it to finish or stop it in the page panel." }); return; }
     try {
-      const panel = SlackThread.findPanel(document, location.href);
-      current?.ui.host.remove();
-      void start(message.options || {}, panel);
+      begin(message.options || {});
       respond({ ok: true });
     } catch (error) { respond({ ok: false, error: error.message }); }
   });

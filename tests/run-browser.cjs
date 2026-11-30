@@ -10,8 +10,10 @@ async function main() {
   const root = path.resolve(__dirname, '..');
   const manifest = JSON.parse(await fs.readFile(path.join(root, 'manifest.json'), 'utf8'));
   assert.equal(manifest.manifest_version, 3);
-  assert.deepEqual(manifest.permissions, ['activeTab', 'scripting', 'clipboardWrite']);
+  assert.deepEqual(manifest.permissions, ['activeTab', 'scripting', 'clipboardWrite', 'storage']);
   assert.ok(!manifest.host_permissions);
+  assert.deepEqual(manifest.content_scripts[0].matches, ['https://*.slack.com/*']);
+  assert.deepEqual(manifest.content_scripts[0].js, ['settings.js', 'mrkdwn.js', 'thread.js', 'content.js', 'menus.js']);
   const candidates = [process.env.CHROME_PATH, 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', 'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe', 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', '/usr/bin/chromium', '/usr/bin/google-chrome'].filter(Boolean);
   let executable;
   for (const file of candidates) { try { await fs.access(file); executable = file; break; } catch {} }
@@ -48,6 +50,15 @@ async function main() {
     const cdp = (method, params = {}) => new Promise((resolve, reject) => { const id = ++nextId; pending.set(id, { resolve, reject }); socket.send(JSON.stringify({ id, method, params })); });
     await cdp('Page.enable');
     await cdp('Runtime.enable');
+    // Model extension-local storage on fixture pages; data survives document reloads.
+    await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `
+      globalThis.chrome ||= {};
+      chrome.storage = { local: {
+        get: async () => JSON.parse(sessionStorage.getItem('test-extension-storage') || '{}'),
+        set: async (values) => { const data = JSON.parse(sessionStorage.getItem('test-extension-storage') || '{}'); Object.assign(data, values); sessionStorage.setItem('test-extension-storage', JSON.stringify(data)); },
+        remove: async (key) => { const data = JSON.parse(sessionStorage.getItem('test-extension-storage') || '{}'); delete data[key]; sessionStorage.setItem('test-extension-storage', JSON.stringify(data)); }
+      } };
+    ` });
     const address = `http://127.0.0.1:${server.address().port}/tests/browser.html`;
     await cdp('Page.navigate', { url: address });
     let report;
@@ -99,7 +110,7 @@ async function main() {
     assert.equal(sent.result.value.injection.target.tabId, 11);
     assert.equal(sent.result.value.closed, true);
     console.log('PASS Popup passes only the prompt template to collection');
-    await cdp('Runtime.evaluate', { expression: `localStorage.removeItem('slack-thread-copy:template'); localStorage.setItem('slack-thread-copy:prefix', 'Old prefix');` });
+    await cdp('Runtime.evaluate', { expression: `(async () => { await chrome.storage.local.remove('promptTemplate'); localStorage.removeItem('slack-thread-copy:template'); localStorage.setItem('slack-thread-copy:prefix', 'Old prefix'); })()`, awaitPromise: true });
     await cdp('Page.reload');
     await delay(300);
     const migrated = await cdp('Runtime.evaluate', { expression: `document.querySelector('#template').value`, returnByValue: true });

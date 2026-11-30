@@ -75,9 +75,9 @@
     }
     return counts.length ? Math.max(...counts) : null;
   }
-  function extract(row) {
+  function extract(row, { requireTimestamp = true } = {}) {
     const ts = timestamp(row);
-    if (!ts) return null;
+    if (requireTimestamp && !ts) return null;
     const authorNode = row.querySelector('[data-qa="message_sender_name"], [data-qa="message_sender"], .c-message__sender, .c-message_kit__sender');
     const author = authorNode?.textContent.trim() || "";
     const user = row.getAttribute("data-message-sender") || authorNode?.getAttribute("data-user-id") || "";
@@ -216,7 +216,7 @@
     if (messages.some((message) => message.files)) warnings.push("Files are included as names and available links. File contents are not copied.");
     return { messages, warnings, expectedReplies: expected, root, interrupted: Boolean(issue) };
   }
-  const api = { ROWS, BODIES, ownRows, timestamp, rootTimestamp, findPanel, findScroller, replyCount, extract, completeness, collect };
+  const api = { ROWS, BODIES, PANELS, ownRows, timestamp, rootTimestamp, findPanel, findScroller, replyCount, extract, completeness, collect };
   global.SlackThread = api;
   if (typeof module !== "undefined") module.exports = api;
 })(globalThis);
