@@ -39,6 +39,18 @@
     equal(md.toMrkdwn(html('<p>intro</p><ul><li>one<ul><li>sub</li></ul></li><li>two</li></ul><blockquote>x<br>y</blockquote>')), 'intro\n\n- one\n  - sub\n- two\n\n> x\n> y');
     equal(md.toMrkdwn(html('<ol start="3"><li>third</li><li>fourth</li></ol>')), '3. third\n4. fourth');
   });
+  await test("Separate paragraphs retain a blank line, while soft breaks remain single newlines", () => {
+    equal(md.toMrkdwn(html('<p>First paragraph.</p><p>Second paragraph.</p>')), 'First paragraph.\n\nSecond paragraph.');
+    equal(md.toMrkdwn(html('<p>First paragraph.</p>\n  <p>Second paragraph.</p>')), 'First paragraph.\n\nSecond paragraph.');
+    equal(md.toMrkdwn(html('<p>First line.<br>Second line.</p><p>Next paragraph.</p>')), 'First line.\nSecond line.\n\nNext paragraph.');
+    equal(md.toMrkdwn(html('<p>First paragraph.<br><br>Second paragraph.</p>')), 'First paragraph.\n\nSecond paragraph.');
+  });
+  await test("Slack rich-text sections preserve paragraphs across inline and nested wrappers", () => {
+    equal(md.toMrkdwn(html('<div class="p-rich_text_block"><div class="p-rich_text_section">First <b>paragraph</b>.</div><div class="p-rich_text_section">Second &amp; final.</div></div>')), 'First *paragraph*.\n\nSecond & final.');
+    equal(md.toMrkdwn(html('<span class="p-rich_text_section">First.</span><span class="p-rich_text_section">Second.</span>')), 'First.\n\nSecond.');
+    equal(md.toMrkdwn(html('<div class="p-block_kit_renderer__block_wrapper"><div class="p-rich_text_block"><div class="p-rich_text_section">First.</div></div></div><div class="p-block_kit_renderer__block_wrapper"><div class="p-rich_text_block"><div class="p-rich_text_section">Second.</div></div></div>')), 'First.\n\nSecond.');
+    equal(md.toMrkdwn(html('<div class="p-rich_text_section">Before.</div><pre><code>  a\n\n\n    b\n</code></pre><div class="p-rich_text_section">After.</div>')), 'Before.\n\n```\n  a\n\n\n    b\n```\nAfter.');
+  });
   await test("Mentions, channels, broadcast mentions and emoji", () => {
     equal(md.toMrkdwn(html('<span data-user-id="U123">@Alice</span> <button class="c-channel_slug" data-channel-id="C123">#general</button> <span class="c-mrkdwn__broadcast">@here</span> <img aria-hidden="true" alt=":wave:">')), '<@U123> <#C123> <!here> :wave:');
     equal(md.toMrkdwn(html('<span role="button" data-stringify-type="mention" data-stringify-id="U456">@Bob</span> <button data-stringify-type="channel" data-stringify-id="C456">#other</button>')), '<@U456> <#C456>');

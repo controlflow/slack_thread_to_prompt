@@ -17,6 +17,8 @@ globalThis.runSlackMenuTests = async function ({ test, equal, ok, sandbox }) {
   const closeMenus = async () => { document.querySelectorAll('[role="menu"]').forEach((node) => node.remove()); await wait(); };
   function fixture() {
     sandbox.innerHTML = '<div class="channel"><div data-qa="message_container" data-ts="1700000000.000000"><span data-qa="message_sender_name">Alice</span><div data-qa="message-text"><b>R&amp;D</b> <a href="https://example.com/?a=1&amp;b=2">Guide</a><span class="c-message__edited_label"> (edited)</span></div><button id="message-more" aria-label="More actions" aria-haspopup="menu" aria-controls="message-menu">More</button></div></div><div class="p-flexpane" data-qa="threads_flexpane"><header><button id="thread-more" aria-label="More actions" aria-haspopup="menu" aria-controls="thread-menu">More</button></header><div class="p-threads_flexpane"><span class="p-threads_flexpane__separator_count">0 replies</span><div data-qa="message_container" data-ts="1700000010.000000"><span data-qa="message_sender_name">Bob</span><div data-qa="message-text">Thread root</div></div></div></div><button id="channel-more" aria-label="More actions" aria-haspopup="menu">Channel actions</button>';
+    sandbox.querySelector('.channel [data-qa="message-text"]').innerHTML = '<p><b>R&amp;D</b> <a href="https://example.com/?a=1&amp;b=2">Guide</a></p><p>Second paragraph.<span class="c-message__edited_label"> (edited)</span></p>';
+    sandbox.querySelector('.p-threads_flexpane [data-qa="message-text"]').innerHTML = '<div class="p-rich_text_block"><div class="p-rich_text_section">Thread root</div><div class="p-rich_text_section">Second paragraph.</div></div>';
     history.replaceState(null, "", "?channel=C");
     return sandbox.querySelector('.channel [data-qa="message_container"]');
   }
@@ -31,7 +33,7 @@ globalThis.runSlackMenuTests = async function ({ test, equal, ok, sandbox }) {
     return node;
   }
   function rightClick(row) { row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, button: 2 })); }
-  const rawText = "*R&D* [Guide](https://example.com/?a=1&b=2)";
+  const rawText = "*R&D* [Guide](https://example.com/?a=1&b=2)\n\nSecond paragraph.";
   try {
     await load("../menus.js"); await load("../menus.js");
     await test("Slack message menu adds one raw-copy command next to Copy Message", async () => {
@@ -90,7 +92,7 @@ globalThis.runSlackMenuTests = async function ({ test, equal, ok, sandbox }) {
         await wait(100);
         if (roots.get("slack-thread-copy-extension")?.getElementById("status").textContent.startsWith("Copied")) break;
       }
-      equal(copied, "Review:\n*Bob*\nThread root\nEnd.");
+      equal(copied, "Review:\n*Bob*\nThread root\n\nSecond paragraph.\nEnd.");
       ok(storageReads > 0);
       roots.get("slack-thread-copy-extension").getElementById("close").click();
       await wait();

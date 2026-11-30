@@ -14,6 +14,32 @@
     const text = (label || href).replace(/\\/g, "\\\\").replace(/\[/g, "\\[").replace(/\]/g, "\\]").replace(/[\r\n]+/g, " ");
     return `[${text}](${target})`;
   }
+  function isParagraph(node) {
+    if (node.nodeType !== 1) return false;
+    if (node.matches('p, .p-rich_text_section, [role="paragraph"], [data-stringify-type="paragraph"]')) return true;
+    return node.matches('.p-rich_text_block, .p-block_kit_renderer__block_wrapper') && Boolean(node.querySelector('p, .p-rich_text_section, [role="paragraph"]'));
+  }
+  function renderChildren(node, context) {
+    const entries = Array.from(node.childNodes, (child) => ({ node: child, text: render(child, context) })).filter((entry) => entry.text !== "");
+    let text = "";
+    let previous = null;
+    for (let index = 0; index < entries.length; index++) {
+      const entry = entries[index];
+      // HTML indentation between paragraph elements is not authored message text.
+      if (entry.node.nodeType === 3 && /^\s*$/.test(entry.text) && previous && isParagraph(previous.node)) {
+        const next = entries.slice(index + 1).find((item) => !(item.node.nodeType === 3 && /^\s*$/.test(item.text)));
+        if (next && isParagraph(next.node)) continue;
+      }
+      if (previous && isParagraph(previous.node) && isParagraph(entry.node)) {
+        // A single newline becomes a soft break in Markdown: paragraphs need two.
+        const existing = (text.match(/\n*$/)?.[0].length || 0) + (entry.text.match(/^\n*/)?.[0].length || 0);
+        if (existing < 2) text += "\n".repeat(2 - existing);
+      }
+      text += entry.text;
+      previous = entry;
+    }
+    return text;
+  }
   function render(node, context = {}) {
     // DOM text is already decoded. Clipboard text must not be HTML-encoded again.
     if (node.nodeType === 3) return (node.nodeValue || "").replace(/\u00a0/g, " ");
@@ -24,7 +50,7 @@
     // Slack hides visual emoji from screen readers and supplies an accessible label separately.
     if (tag === "img") return node.getAttribute("data-stringify-emoji") || node.getAttribute("alt") || "";
     if (["script", "style"].includes(tag) || node.getAttribute("aria-hidden") === "true") return "";
-    const children = () => Array.from(node.childNodes, (child) => render(child, context)).join("");
+    const children = () => renderChildren(node, context);
     if (tag === "br") return "\n";
     if (tag === "pre" || node.matches(".c-mrkdwn__pre, .p-rich_text_block__code")) {
       // Keep code whitespace, including blank lines and indentation, intact.
@@ -64,6 +90,7 @@
     if (["em", "i"].includes(tag)) return text.trim() ? `_${text}_` : text;
     if (["s", "del", "strike"].includes(tag)) return text.trim() ? `~${text}~` : text;
     if (tag === "blockquote" || node.matches(".c-mrkdwn__quote")) return "\n" + text.trim().split("\n").map((line) => "> " + line).join("\n") + "\n";
+    if (node.matches('.p-rich_text_block, .p-block_kit_renderer__block_wrapper') && isParagraph(node)) return text;
     if (["p", "div", "section", "h1", "h2", "h3", "h4"].includes(tag)) return text + "\n";
     return text;
   }
