@@ -46,6 +46,8 @@
     if (node.nodeType !== 1) return "";
     // Filter Slack metadata by its DOM marker, not by words in the user's text.
     if (node.matches(editStatus)) return "";
+    // Slack also represents paragraph boundaries as empty spans inside a section.
+    if (node.getAttribute("data-stringify-type") === "paragraph-break") return "\n\n";
     const tag = node.tagName.toLowerCase();
     // Slack hides visual emoji from screen readers and supplies an accessible label separately.
     if (tag === "img") return node.getAttribute("data-stringify-emoji") || node.getAttribute("alt") || "";

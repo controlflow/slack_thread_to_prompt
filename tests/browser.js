@@ -45,6 +45,15 @@
     equal(md.toMrkdwn(html('<p>First line.<br>Second line.</p><p>Next paragraph.</p>')), 'First line.\nSecond line.\n\nNext paragraph.');
     equal(md.toMrkdwn(html('<p>First paragraph.<br><br>Second paragraph.</p>')), 'First paragraph.\n\nSecond paragraph.');
   });
+  await test("Slack's empty paragraph-break span separates paragraphs inside one rich-text section", () => {
+    const source = '<div class="p-rich_text_section">First <code data-stringify-type="code" class="c-mrkdwn__code">IEquatable&lt;T&gt;</code> paragraph.<span aria-label="&nbsp;" class="c-mrkdwn__br" data-stringify-type="paragraph-break"></span>Second <code data-stringify-type="code" class="c-mrkdwn__code">a =&gt; b</code> paragraph.</div>';
+    equal(md.toMrkdwn(html(source)), 'First `IEquatable<T>` paragraph.\n\nSecond `a => b` paragraph.');
+    equal(md.toMrkdwn(html('<div class="p-rich_text_section">A<span class="c-mrkdwn__br" data-stringify-type="paragraph-break"></span><span class="c-mrkdwn__br" data-stringify-type="paragraph-break"></span>B</div>')), 'A\n\n\n\nB');
+    const row = html('<div data-qa="message_container" data-ts="1700000000.000000"><span data-qa="message_sender_name">Alice</span><div data-qa="message-text">' + source + '</div></div>').firstElementChild;
+    const message = thread.extract(row);
+    equal(message.text, 'First `IEquatable<T>` paragraph.\n\nSecond `a => b` paragraph.');
+    equal(md.formatThread([message], { template: 'Review:\n%body%' }), 'Review:\n*Alice*\nFirst `IEquatable<T>` paragraph.\n\nSecond `a => b` paragraph.');
+  });
   await test("Slack rich-text sections preserve paragraphs across inline and nested wrappers", () => {
     equal(md.toMrkdwn(html('<div class="p-rich_text_block"><div class="p-rich_text_section">First <b>paragraph</b>.</div><div class="p-rich_text_section">Second &amp; final.</div></div>')), 'First *paragraph*.\n\nSecond & final.');
     equal(md.toMrkdwn(html('<span class="p-rich_text_section">First.</span><span class="p-rich_text_section">Second.</span>')), 'First.\n\nSecond.');
